@@ -94,6 +94,9 @@ public final class NoObserver implements ModInitializer {
   try{save(next);config=next;LOGGER.info("{} by {}; enabled={}, regions={}",action,s.getName(),next.enabled,next.regions.size());return reply(s,action);}
   catch(IOException ex){LOGGER.error("Cannot save noobserver.json",ex);return error(s,"Save failed; no changes applied.");}
  }
+ private static void broadcast(ServerCommandSource s,Region region,String action) {
+  s.getServer().getPlayerManager().broadcast(Text.literal("[禁用侦测器] 已"+action+"区域 "+region.name+"（"+region.world+"）：X "+region.minX+"~"+region.maxX+", Y "+region.minY+"~"+region.maxY+", Z "+region.minZ+"~"+region.maxZ),false);
+ }
  private static int select(ServerCommandSource s,boolean first)throws com.mojang.brigadier.exceptions.CommandSyntaxException {
   ServerPlayerEntity player=s.getPlayerOrThrow();
   Corner corner=new Corner(s.getWorld().getRegistryKey().getValue().toString(),BlockPos.ofFloored(player.getX(),player.getY(),player.getZ()));
@@ -108,12 +111,15 @@ public final class NoObserver implements ModInitializer {
   Region region=new Region(name,world,a.pos.getX(),a.pos.getY(),a.pos.getZ(),b.pos.getX(),b.pos.getY(),b.pos.getZ());
   Config next=new Config();next.enabled=config.enabled;List<Region> regions=new ArrayList<>(config.regions);
   boolean replaced=regions.removeIf(r->r.name.equals(name));regions.add(region);next.regions=List.copyOf(regions);
-  return commit(s,next,(replaced?"Updated":"Added")+" region "+GSON.toJson(region));
+  int result=commit(s,next,(replaced?"Updated":"Added")+" region "+GSON.toJson(region));
+  if(result==1)broadcast(s,region,replaced?"更新":"添加");return result;
  }
  private static int remove(ServerCommandSource s,String name) {
   Config next=new Config();next.enabled=config.enabled;List<Region> regions=new ArrayList<>(config.regions);
+  Region region=regions.stream().filter(r->r.name.equals(name)).findFirst().orElse(null);
   if(!regions.removeIf(r->r.name.equals(name)))return error(s,"Unknown region: "+name);
-  next.regions=List.copyOf(regions);return commit(s,next,"Removed region "+name);
+  next.regions=List.copyOf(regions);int result=commit(s,next,"Removed region "+name);
+  if(result==1)broadcast(s,region,"移除");return result;
  }
  private static int toggle(ServerCommandSource s,boolean enabled) {
   Config next=new Config();next.enabled=enabled;next.regions=config.regions;return commit(s,next,"No Observer "+(enabled?"on":"off"));
